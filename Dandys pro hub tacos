@@ -1,0 +1,226 @@
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Window = Rayfield:CreateWindow({
+   Name = "Dandy's World | Pro Hub",
+   LoadingTitle = "Loading pro hub...",
+   LoadingSubtitle = "by iamtaco",
+   ConfigurationSaving = {Enabled = false},
+   KeySystem = false 
+})
+
+local MainTab = Window:CreateTab("Main", 4483362458)
+local VisualsTab = Window:CreateTab("Visuals", 4483362458)
+
+-- ==========================================
+-- VARIABLES & SETUP
+-- ==========================================
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+
+local speedValue = 16
+local speedEnabled = false
+local jumpBypassEnabled = false
+
+local arrowsFolder = Instance.new("Folder", game:GetService("CoreGui"))
+arrowsFolder.Name = "ProArrows"
+local trackedGens = {}
+local trackedMonsters = {}
+
+-- ==========================================
+-- JUMP BYPASS LOGIC
+-- ==========================================
+local lastJumpTime = 0
+local DEBOUNCE = 0.15
+
+local function forceJump()
+    if not jumpBypassEnabled then return end
+    local now = tick()
+    if now - lastJumpTime < DEBOUNCE then return end
+    lastJumpTime = now
+    
+    local char = LocalPlayer.Character
+    if not char then return end
+    
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+    
+    for i = 1, 3 do
+        hum:ChangeState(Enum.HumanoidStateType.Jumping)
+        task.wait(0.01)
+    end
+    
+    hum.Sit = false
+    hum.PlatformStand = false
+    hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+    hum.JumpPower = 50
+    hum.JumpHeight = 7.2
+    hum.UseJumpPower = true
+end
+
+UserInputService.JumpRequest:Connect(forceJump)
+
+RunService.RenderStepped:Connect(function()
+    if not jumpBypassEnabled then return end
+    local char = LocalPlayer.Character
+    if char then
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if hum then
+            hum.JumpPower = 50
+            hum.JumpHeight = 7.2
+            hum.UseJumpPower = true
+            hum.PlatformStand = false
+            hum.Sit = false
+            hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+        end
+    end
+end)
+
+-- ==========================================
+-- UNIVERSAL ARROW FUNCTION
+-- ==========================================
+local function makeArrow(target, color, nameLabel)
+    local root = target:IsA("Model") and (target.PrimaryPart or target:FindFirstChildWhichIsA("BasePart")) or target
+    if not root or not root:IsA("BasePart") then return end
+
+    local bb = Instance.new("BillboardGui")
+    bb.Name = nameLabel
+    bb.Adornee = root
+    bb.Size = UDim2.new(0, 48, 0, 48)
+    bb.StudsOffset = Vector3.new(0, 6, 0)
+    bb.AlwaysOnTop = true
+    bb.MaxDistance = 1200
+    bb.Parent = arrowsFolder
+
+    local img = Instance.new("ImageLabel")
+    img.Size = UDim2.new(1, 0, 1, 0)
+    img.BackgroundTransparency = 1
+    img.Image = "rbxassetid://6031094667"
+    img.ImageColor3 = color
+    img.Parent = bb
+
+    local distLabel = Instance.new("TextLabel")
+    distLabel.Size = UDim2.new(2, 0, 0.5, 0)
+    distLabel.Position = UDim2.new(-0.5, 0, 1.1, 0)
+    distLabel.BackgroundTransparency = 1
+    distLabel.TextColor3 = Color3.new(1,1,1)
+    distLabel.TextScaled = true
+    distLabel.Font = Enum.Font.SourceSansBold
+    distLabel.Parent = bb
+
+    task.spawn(function()
+        while bb.Parent do
+            if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                local dist = (LocalPlayer.Character.HumanoidRootPart.Position - root.Position).Magnitude
+                distLabel.Text = string.format("%.0f studs", dist)
+            end
+            task.wait(0.5)
+        end
+    end)
+    return bb
+end
+
+-- ==========================================
+-- MAIN TAB (MOVEMENT & LIGHTS)
+-- ==========================================
+
+MainTab:CreateSlider({
+   Name = "WalkSpeed Value",
+   Range = {1, 200}, -- Uncapped range
+   Increment = 1,
+   CurrentValue = 16,
+   Callback = function(Value) speedValue = Value end,
+})
+
+MainTab:CreateToggle({
+   Name = "Enable WalkSpeed",
+   CurrentValue = false,
+   Callback = function(Value)
+      speedEnabled = Value
+      if speedEnabled then
+          task.spawn(function()
+              while speedEnabled do
+                  local char = LocalPlayer.Character
+                  if char and char:FindFirstChild("Humanoid") then
+                      char.Humanoid.WalkSpeed = speedValue
+                  end
+                  task.wait(0.1)
+              end
+          end)
+      else
+          if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then 
+              LocalPlayer.Character.Humanoid.WalkSpeed = 16 
+          end
+      end
+   end,
+})
+
+MainTab:CreateToggle({
+   Name = "Jump Bypass (doesnt work on the lobby)",
+   CurrentValue = false,
+   Callback = function(Value)
+      jumpBypassEnabled = Value
+   end,
+})
+
+MainTab:CreateToggle({
+   Name = "Fullbright",
+   CurrentValue = false,
+   Callback = function(Value)
+      game.Lighting.Brightness = Value and 3 or 1
+      game.Lighting.GlobalShadows = not Value
+      game.Lighting.ClockTime = Value and 12 or 0
+   end,
+})
+
+-- ==========================================
+-- VISUALS TAB (ARROWS)
+-- ==========================================
+VisualsTab:CreateToggle({
+   Name = "Generator arrows(Green)",
+   CurrentValue = false,
+   Callback = function(Value)
+      _G.Gens = Value
+      if _G.Gens then
+          task.spawn(function()
+              while _G.Gens do
+                  for _, obj in pairs(workspace:GetDescendants()) do
+                      if (obj.Name == "Generator" or obj.Name == "Generators") and not trackedGens[obj] then
+                          trackedGens[obj] = makeArrow(obj, Color3.fromRGB(0, 255, 180), "GenArrow")
+                      end
+                  end
+                  task.wait(2)
+              end
+          end)
+      else
+          for _, v in pairs(arrowsFolder:GetChildren()) do if v.Name == "GenArrow" then v:Destroy() end end
+          trackedGens = {}
+      end
+   end,
+})
+
+VisualsTab:CreateToggle({
+   Name = "Monster Arrows (Red)",
+   CurrentValue = false,
+   Callback = function(Value)
+      _G.Monsters = Value
+      if _G.Monsters then
+          task.spawn(function()
+              while _G.Monsters do
+                  for _, obj in pairs(workspace:GetDescendants()) do
+                      local name = obj.Name:lower()
+                      if (name:find("monster") or name:find("moster")) and not trackedMonsters[obj] then
+                          trackedMonsters[obj] = makeArrow(obj, Color3.fromRGB(255, 0, 0), "MonsterArrow")
+                      end
+                  end
+                  task.wait(1.5)
+              end
+          end)
+      else
+          for _, v in pairs(arrowsFolder:GetChildren()) do if v.Name == "MonsterArrow" then v:Destroy() end end
+          trackedMonsters = {}
+      end
+   end,
+})
+
